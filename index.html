@@ -86,6 +86,11 @@
     .modalhead h2{margin:0}
     .modalactions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 
+    /* Rýchle návrhy pri písaní typu vozidla */
+    .suggest-list{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px}
+    .suggest-chip{background:#eaf0ff;color:#204bb7;border:1px solid #cbd8ff;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:650;cursor:pointer}
+    .suggest-chip:hover{background:#dbe5ff}
+
     /* Štýly pre Chat / Nástenku */
     .chat-container{display:flex;flex-direction:column;gap:12px;max-height:600px;overflow-y:auto;padding-right:4px}
     .chat-bubble{background:#f8faff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:flex;flex-direction:column;gap:4px}
@@ -102,6 +107,9 @@
   </style>
 </head>
 <body>
+  <!-- Zoznam typov vozidiel pre automatické dopĺňanie -->
+  <datalist id="vehicleTypesList"></datalist>
+
   <header class="topbar">
     <div class="brand">AUTO<span>SERVIS</span> <span style="color:#cbd6ec;font-weight:500">/ plánovač</span></div>
     <div class="top-actions">
@@ -148,7 +156,7 @@
       <button class="tab admin-only" data-tab="leavesList" onclick="showTab('leavesList')">Zoznam PN</button>
       <button class="tab admin-only" data-tab="notes" onclick="showTab('notes')">Moje poznámky</button>
       <button class="tab" data-tab="tires" onclick="showTab('tires')">Sklad pneu</button>
-      <button class="tab admin-only" data-tab="vehicles" onclick="showTab('vehicles')">Vozidlá</button>
+      <button class="tab admin-only" data-tab="vehicles" onclick="showTab('vehicles')">Vozidlá a zákazníci</button>
       <button class="tab admin-only" data-tab="mechanics" onclick="showTab('mechanics')">Používatelia</button>
       <button class="tab admin-only" data-tab="settings" onclick="showTab('settings')">⚙️ Nastavenia</button>
       <button class="tab" data-tab="password" onclick="showTab('password')">Zmena hesla</button>
@@ -199,7 +207,7 @@
       <div class="headrow">
         <h2>Kompletný zoznam všetkých zákaziek</h2>
         <div class="toolbar">
-          <input type="text" id="jobSearch" placeholder="Hľadať zákazku (ŠPZ, popis...)..." oninput="renderJobsList()" style="width:260px">
+          <input type="text" id="jobSearch" placeholder="Hľadať zákazku (zákazník, ŠPZ, auto, popis)..." oninput="renderJobsList()" style="width:290px">
           <button id="batchDeleteJobsBtn" class="btn danger small hidden" onclick="batchDeleteJobs()">🗑️ Vymazať označené zákazky</button>
           <button class="btn" onclick="openJob()">+ Naplánovať zákazku</button>
         </div>
@@ -250,11 +258,12 @@
       <div class="tablewrap" id="tiresTable"></div>
     </div>
 
-    <!-- TAB: VOZIDLÁ -->
+    <!-- TAB: VOZIDLÁ A ZÁKAZNÍCI -->
     <div id="vehiclesTab" class="panel section hidden">
       <div class="headrow">
-        <h2>Zoznam vozidiel</h2>
+        <h2>Zoznam vozidiel a zákazníkov</h2>
         <div class="toolbar">
+          <input type="text" id="vehicleSearch" placeholder="Hľadať zákazníka, ŠPZ, typ auta, telefón..." oninput="renderVehicles()" style="width:290px">
           <button id="batchDeleteVehiclesBtn" class="btn danger small hidden" onclick="batchDeleteVehicles()">🗑️ Vymazať označené vozidlá</button>
           <button class="btn" onclick="openVehicle()">+ Pridať vozidlo</button>
         </div>
@@ -332,6 +341,28 @@
 
     const STATUSES = ['Čaká na spracovanie', 'Rozpracované', 'Dokončené', 'Zrušené'];
     
+    const COMMON_VEHICLE_TYPES = [
+      'Škoda Octavia', 'Škoda Fabia', 'Škoda Superb', 'Škoda Kodiaq', 'Škoda Karoq', 'Škoda Kamiq', 'Škoda Scala',
+      'Volkswagen Golf', 'Volkswagen Passat', 'Volkswagen Tiguan', 'Volkswagen Touran', 'Volkswagen Polo', 'Volkswagen Transporter', 'Volkswagen Caddy',
+      'Audi A4', 'Audi A6', 'Audi A3', 'Audi Q5', 'Audi Q7',
+      'BMW Rad 3', 'BMW Rad 5', 'BMW X3', 'BMW X5',
+      'Mercedes-Benz Trieda C', 'Mercedes-Benz Trieda E', 'Mercedes-Benz Sprinter', 'Mercedes-Benz Vito',
+      'Hyundai i30', 'Hyundai Tucson', 'Hyundai i20', 'Hyundai Santa Fe',
+      'Kia Ceed', 'Kia Sportage', 'Kia Rio', 'Kia Sorento',
+      'Toyota Corolla', 'Toyota RAV4', 'Toyota Yaris', 'Toyota Hilux',
+      'Peugeot 308', 'Peugeot 208', 'Peugeot 3008', 'Peugeot Boxer', 'Peugeot Partner',
+      'Citroën C3', 'Citroën C4', 'Citroën Berlingo', 'Citroën Jumper',
+      'Renault Megane', 'Renault Clio', 'Renault Trafic', 'Renault Master',
+      'Opel Astra', 'Opel Insignia', 'Opel Corsa', 'Opel Vivaro',
+      'Ford Focus', 'Ford Mondeo', 'Ford Fiesta', 'Ford Transit', 'Ford Kuga',
+      'Dacia Duster', 'Dacia Sandero', 'Dacia Logan',
+      'Seat Leon', 'Seat Ibiza', 'Seat Ateca',
+      'Fiat Ducato', 'Fiat Punto', 'Fiat Tipo',
+      'Suzuki Vitara', 'Suzuki SX4 S-Cross', 'Suzuki Swift',
+      'Mazda 6', 'Mazda 3', 'Mazda CX-5',
+      'Volvo XC60', 'Volvo XC90', 'Volvo V60'
+    ];
+
     const TIME_OPTIONS = [
       '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00', '10:30', 
       '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', 
@@ -340,6 +371,29 @@
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function formatVehicleLabel(v) {
+      if (!v || !v.id) return 'Neznáme vozidlo';
+      const plate = (v.plate || '').trim();
+      const type = ((v.make || '') + ' ' + (v.model || '')).trim();
+      const cust = (v.customer || '').trim();
+      let main = [plate, type].filter(Boolean).join(' · ');
+      if (!main) main = 'Vozidlo bez ŠPZ';
+      return cust ? `${main} (${cust})` : main;
+    }
+
+    function updateVehicleTypesDatalist() {
+      const set = new Set(COMMON_VEHICLE_TYPES);
+      (data.vehicles || []).forEach(v => {
+        const fullType = ((v.make || '') + ' ' + (v.model || '')).trim();
+        if (fullType) set.add(fullType);
+        if (v.make) set.add(v.make.trim());
+      });
+      const dl = $('vehicleTypesList');
+      if (dl) {
+        dl.innerHTML = Array.from(set).sort().map(t => `<option value="${esc(t)}">`).join('');
+      }
+    }
 
     function formatTimeOnly(tStr) {
       if (!tStr) return '';
@@ -418,13 +472,14 @@
           el.classList.toggle('hidden', !isAdmin);
         });
 
-        showTab('calendar');
+        updateVehicleTypesDatalist();
+        showTab(activeTab || 'calendar');
         renderAll();
       } catch(e) {
         $('loginError').textContent = e.message;
         token = '';
         sessionStorage.removeItem('as_token');
-        $('loginView').classList.add('hidden');
+        $('loginView').classList.remove('hidden');
         $('appView').classList.add('hidden');
       }
     }
@@ -503,7 +558,7 @@
         leavesList: 'Zoznam PN a neprítomností',
         notes: 'Moje poznámky',
         tires: 'Sklad pneumatík',
-        vehicles: 'Správa vozidiel',
+        vehicles: 'Vozidlá a zákazníci',
         mechanics: 'Zoznam používateľov',
         settings: 'Nastavenia dielne',
         password: 'Zmena hesla'
@@ -558,7 +613,7 @@
       }
     }
 
-    // --- ZOZNAM ZÁKAZIEK S HROMADNÝM VYMAZÁVANÍm ---
+    // --- ZOZNAM ZÁKAZIEK S HROMADNÝM VYMAZÁVANÍM ---
     function renderJobsList() {
       if (me.role !== 'admin') return;
       const q = ($('jobSearch')?.value || '').toLowerCase();
@@ -572,11 +627,17 @@
       let rows = list.map(j => {
         const v = vehicle(j.vehicleId);
         const m = mechanic(j.mechanicId);
+        const plateText = (v.plate || '').trim() || 'Bez ŠPZ';
+        const carType = ((v.make||'') + ' ' + (v.model||'')).trim();
+        const custText = (v.customer || '').trim();
         return `
           <tr>
             <td><input type="checkbox" class="job-chk" value="${j.id}" onchange="toggleBatchBtn('job')"></td>
             <td><b>${esc(j.date)}</b></td>
-            <td><b>${esc(v.plate || 'Bez ŠPZ')}</b><br><small class="muted">${esc((v.make||'') + ' ' + (v.model||''))}</small></td>
+            <td>
+              <b>${esc(plateText)}</b> ${carType ? '· ' + esc(carType) : ''}
+              ${custText ? `<br><small class="muted">👤 ${esc(custText)}</small>` : ''}
+            </td>
             <td>${esc(m.name || 'Nepriradený')}</td>
             <td>${esc(j.startTime || '08:00')} - ${esc(j.endTime || '16:00')}</td>
             <td>${esc(j.task)}</td>
@@ -598,7 +659,7 @@
             <tr>
               <th style="width:30px"><input type="checkbox" id="allJobChk" onchange="toggleAllChk('job', this.checked)"></th>
               <th>Dátum</th>
-              <th>Vozidlo / ŠPZ</th>
+              <th>Vozidlo / Zákazník</th>
               <th>Mechanik</th>
               <th>Čas</th>
               <th>Popis práce</th>
@@ -922,9 +983,13 @@
 
     function jobCard(j) {
       const v = vehicle(j.vehicleId);
+      const plate = (v.plate || '').trim() || 'Bez ŠPZ';
+      const carType = ((v.make || '') + ' ' + (v.model || '')).trim();
+      const cust = (v.customer || '').trim();
       return `
         <div class="job status-${esc(j.status)}">
-          <strong>${esc(v.plate || 'Bez ŠPZ')} · ${esc((v.make || '') + ' ' + (v.model || ''))}</strong>
+          <strong>${esc(plate)}${carType ? ' · ' + esc(carType) : ''}</strong>
+          ${cust ? `<div style="font-size:11px;color:#47536a;margin-bottom:2px">👤 ${esc(cust)}</div>` : ''}
           <div class="time">⏱ ${esc(j.startTime || '08:00')} - ${esc(j.endTime || '16:00')}</div>
           <div class="task-desc"><b>Popis:</b> ${esc(j.task)}</div>
           
@@ -987,7 +1052,7 @@
 
     function openTireModal(id = '') {
       const t = data.tires.find(item => item.id === id) || {};
-      const vehicleOpts = data.vehicles.map(v => `<option value="${v.id}" ${t.vehicleId === v.id ? 'selected' : ''}>${esc(v.plate)} - ${esc(v.customer)}</option>`).join('');
+      const vehicleOpts = data.vehicles.map(v => `<option value="${v.id}" ${t.vehicleId === v.id ? 'selected' : ''}>${esc(formatVehicleLabel(v))}</option>`).join('');
 
       openModal(id ? 'Upraviť pneu v sklade' : 'Uložiť pneumatiky do skladu', `
         <div class="formgrid">
@@ -996,7 +1061,7 @@
             <input id="tCustomer" value="${esc(t.customerName || '')}" placeholder="Meno a priezvisko">
           </div>
           <div>
-            <label>ŠPZ Vozidla</label>
+            <label>ŠPZ Vozidla (nepovinné)</label>
             <input id="tPlate" value="${esc(t.plate || '')}" placeholder="BL123XX">
           </div>
           <div class="span2">
@@ -1005,15 +1070,15 @@
           </div>
           <div>
             <label>Rozmer a značka pneu *</label>
-            <input id="tDimension" value="${esc(t.dimension || '')}" placeholder="např. 205/55 R16 Continental">
+            <input id="tDimension" value="${esc(t.dimension || '')}" placeholder="napr. 205/55 R16 Continental">
           </div>
           <div>
             <label>Umiestnenie v sklade *</label>
-            <input id="tLocation" value="${esc(t.location || '')}" placeholder="např. Regál A2 - Pozícia 4">
+            <input id="tLocation" value="${esc(t.location || '')}" placeholder="napr. Regál A2 - Pozícia 4">
           </div>
           <div>
             <label>Stav pneu / Dezen</label>
-            <input id="tCondition" value="${esc(t.condition || '')}" placeholder="např. 6mm, Letné, AL disky">
+            <input id="tCondition" value="${esc(t.condition || '')}" placeholder="napr. 6mm, Letné, AL disky">
           </div>
           <div class="span2">
             <label>Poznámka</label>
@@ -1054,17 +1119,23 @@
       } catch(e) { alert(e.message); }
     }
 
-    // --- VOZIDLÁ S HROMADNÝM VYMAZÁVANÍM ---
+    // --- VOZIDLÁ A ZÁKAZNÍCI S VYHĽADÁVANÍM A HROMADNÝM VYMAZÁVANÍM ---
     function renderVehicles() {
       if (me.role !== 'admin') return;
-      let rows = data.vehicles.map(v => `
+      const q = ($('vehicleSearch')?.value || '').toLowerCase();
+      const filtered = data.vehicles.filter(v => {
+        const searchStr = ((v.plate||'') + ' ' + (v.make||'') + ' ' + (v.model||'') + ' ' + (v.customer||'') + ' ' + (v.phone||'') + ' ' + (v.note||'')).toLowerCase();
+        return searchStr.includes(q);
+      });
+
+      let rows = filtered.map(v => `
         <tr>
           <td><input type="checkbox" class="vehicle-chk" value="${v.id}" onchange="toggleBatchBtn('vehicle')"></td>
-          <td><b>${esc(v.plate)}</b></td>
+          <td><b>${esc((v.plate||'').trim() || 'Bez ŠPZ')}</b></td>
           <td>${esc(v.make)} ${esc(v.model)}</td>
-          <td>${esc(v.customer)}</td>
-          <td>${esc(v.phone)}</td>
-          <td>${esc(v.note)}</td>
+          <td><b>${esc(v.customer || '-')}</b></td>
+          <td>${esc(v.phone || '-')}</td>
+          <td>${esc(v.note || '-')}</td>
           <td><button class="btn secondary small" onclick="editVehicle('${v.id}')">Upraviť</button></td>
         </tr>
       `).join('');
@@ -1074,7 +1145,7 @@
             <tr>
               <th style="width:30px"><input type="checkbox" id="allVehicleChk" onchange="toggleAllChk('vehicle', this.checked)"></th>
               <th>ŠPZ</th>
-              <th>Vozidlo</th>
+              <th>Typ vozidla (Značka a model)</th>
               <th>Zákazník</th>
               <th>Telefón</th>
               <th>Poznámka</th>
@@ -1082,7 +1153,7 @@
             </tr>
           </thead>
           <tbody>
-            ${rows || '<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--muted)">Zatiaľ nie sú pridané vozidlá.</td></tr>'}
+            ${rows || '<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--muted)">Žiadne vozidlá alebo zákazníci nezodpovedajú hľadaniu.</td></tr>'}
           </tbody>
         </table>
       `;
@@ -1099,13 +1170,13 @@
     }
 
     function openVehicle(v={}) {
-      openModal(v.id ? 'Upraviť vozidlo' : 'Pridať vozidlo', `
+      openModal(v.id ? 'Upraviť vozidlo / zákazníka' : 'Pridať vozidlo / zákazníka', `
         <div class="formgrid">
-          <div><label>ŠPZ *</label><input id="vPlate" value="${esc(v.plate||'')}"></div>
-          <div><label>Značka</label><input id="vMake" value="${esc(v.make||'')}"></div>
-          <div><label>Model</label><input id="vModel" value="${esc(v.model||'')}"></div>
-          <div><label>Zákazník</label><input id="vCustomer" value="${esc(v.customer||'')}"></div>
-          <div><label>Telefón</label><input id="vPhone" value="${esc(v.phone||'')}"></div>
+          <div><label>ŠPZ (nepovinné)</label><input id="vPlate" value="${esc(v.plate||'')}" placeholder="napr. NO123AB alebo nechajte prázdne"></div>
+          <div><label>Značka / Typ vozidla</label><input id="vMake" list="vehicleTypesList" value="${esc(v.make||'')}" placeholder="Začnite písať značku..."></div>
+          <div><label>Model</label><input id="vModel" value="${esc(v.model||'')}" placeholder="napr. Octavia 2.0 TDI"></div>
+          <div><label>Zákazník (Meno)</label><input id="vCustomer" value="${esc(v.customer||'')}" placeholder="Meno a priezvisko"></div>
+          <div><label>Telefón</label><input id="vPhone" value="${esc(v.phone||'')}" placeholder="09XX XXX XXX"></div>
           <div class="span2"><label>Poznámka</label><textarea id="vNote">${esc(v.note||'')}</textarea></div>
         </div>
         <div class="modalactions">
@@ -1116,7 +1187,19 @@
     }
     function editVehicle(id) { openVehicle(vehicle(id)); }
     async function saveVehicleForm(id) {
-      const v = { id: id||undefined, plate:$('vPlate').value, make:$('vMake').value, model:$('vModel').value, customer:$('vCustomer').value, phone:$('vPhone').value, note:$('vNote').value };
+      const v = { 
+        id: id||undefined, 
+        plate: $('vPlate').value.trim(), 
+        make: $('vMake').value.trim(), 
+        model: $('vModel').value.trim(), 
+        customer: $('vCustomer').value.trim(), 
+        phone: $('vPhone').value.trim(), 
+        note: $('vNote').value.trim() 
+      };
+      if (!v.plate && !v.make && !v.model && !v.customer) {
+        alert('Vyplňte aspoň typ vozidla, meno zákazníka alebo ŠPZ.');
+        return;
+      }
       try { await call('saveVehicle', token, v); closeModal(); await loadData(); } catch(e) { alert(e.message); }
     }
     async function removeVehicle(id) {
@@ -1178,10 +1261,70 @@
       } catch(e) { alert(e.message); }
     }
 
+    // --- PLÁNOVANIE ZÁKAZKY S VYHĽADÁVANÍM ZÁKAZNÍKOV A AUTOMATICKÝM ZOZNAMOM PODĽA TYPU VOZIDLA ---
+    function filterJobVehicles(selectedId = '') {
+      const q = ($('jVehicleSearch')?.value || '').toLowerCase();
+      const sel = $('jVehicle');
+      if (!sel) return;
+      const currentVal = selectedId || sel.value;
+
+      const filtered = data.vehicles.filter(v => {
+        const str = ((v.plate||'') + ' ' + (v.make||'') + ' ' + (v.model||'') + ' ' + (v.customer||'') + ' ' + (v.phone||'')).toLowerCase();
+        return str.includes(q);
+      });
+
+      sel.innerHTML = `<option value="">-- Vyber z existujúcich (${filtered.length}) --</option>` + 
+        filtered.map(v => `<option value="${v.id}" ${currentVal === v.id ? 'selected' : ''}>${esc(formatVehicleLabel(v))}</option>`).join('');
+    }
+
+    function onNewVehicleTypeInput() {
+      const val = ($('jNewMake')?.value || '').trim().toLowerCase();
+      const box = $('vehicleTypeMatches');
+      if (!box) return;
+      if (!val) {
+        box.innerHTML = '';
+        return;
+      }
+
+      // 1. Zhoda z existujúcich vozidiel v databáze (podľa typu auta alebo zákazníka)
+      const matchingVehicles = data.vehicles.filter(v => {
+        const full = ((v.make||'') + ' ' + (v.model||'')).toLowerCase();
+        return full.includes(val);
+      }).slice(0, 6);
+
+      // 2. Zhoda zo zoznamu typov vozidiel
+      const allTypes = Array.from(document.querySelectorAll('#vehicleTypesList option')).map(o => o.value);
+      const matchingTypes = allTypes.filter(t => t.toLowerCase().includes(val) && t.toLowerCase() !== val).slice(0, 6);
+
+      let html = '';
+      if (matchingVehicles.length > 0) {
+        html += `<div style="font-size:11px;color:var(--muted);margin-top:6px;width:100%">Existujúce autá tohto typu v databáze (kliknutím vyberiete):</div>`;
+        html += matchingVehicles.map(v => 
+          `<span class="suggest-chip" style="background:#e6f6ee;color:#13744e;border-color:#b7e4cc" onclick="selectExistingVehicleInJob('${v.id}')">🚗 ${esc(formatVehicleLabel(v))}</span>`
+        ).join('');
+      }
+      if (matchingTypes.length > 0) {
+        html += `<div style="font-size:11px;color:var(--muted);margin-top:6px;width:100%">Návrhy typu vozidla:</div>`;
+        html += matchingTypes.map(t => 
+          `<span class="suggest-chip" onclick="$('jNewMake').value='${esc(t)}'; onNewVehicleTypeInput()">${esc(t)}</span>`
+        ).join('');
+      }
+      box.innerHTML = html;
+    }
+
+    function selectExistingVehicleInJob(vid) {
+      if ($('jVehicleSearch')) $('jVehicleSearch').value = '';
+      filterJobVehicles(vid);
+      if ($('jVehicle')) $('jVehicle').value = vid;
+      if ($('jNewMake')) $('jNewMake').value = '';
+      if ($('jNewPlate')) $('jNewPlate').value = '';
+      if ($('jNewCustomer')) $('jNewCustomer').value = '';
+      if ($('vehicleTypeMatches')) $('vehicleTypeMatches').innerHTML = '';
+    }
+
     function openJob(j={}) {
       if (me.role !== 'admin') return;
       const today = dateKey(new Date());
-      const vehicleOpts = data.vehicles.map(v => `<option value="${v.id}" ${j.vehicleId===v.id?'selected':''}>${esc(v.plate)} – ${esc(v.make)} ${esc(v.model)} (${esc(v.customer)})</option>`).join('');
       const mechOpts = data.mechanics.map(m => `<option value="${m.id}" ${j.mechanicId===m.id?'selected':''}>${esc(m.name)}</option>`).join('');
 
       openModal(j.id ? 'Upraviť zákazku' : 'Naplánovať vozidlo', `
@@ -1198,14 +1341,16 @@
           </div>
 
           <div class="span2" style="background:#f8faff;padding:12px;border-radius:8px;border:1px solid #d9deea;margin-top:6px">
-            <label style="margin-top:0">1. Vybrať existujúce vozidlo zo zoznamu:</label>
-            <select id="jVehicle"><option value="">-- Alebo vyber z existujúcich --</option>${vehicleOpts}</select>
+            <label style="margin-top:0">1. Vyhľadať a vybrať existujúceho zákazníka / vozidlo:</label>
+            <input id="jVehicleSearch" placeholder="🔍 Hľadať meno zákazníka, typ auta alebo ŠPZ..." oninput="filterJobVehicles()" style="margin-bottom:6px">
+            <select id="jVehicle"></select>
             
-            <div style="margin-top:10px;font-size:12px;color:var(--muted);font-weight:700">ALEBO ZAPÍSAŤ NOVÉ VOZIDLO PRIAMO TU:</div>
+            <div style="margin-top:12px;font-size:12px;color:var(--muted);font-weight:700">ALEBO ZAPÍSAŤ NOVÉ VOZIDLO PRIAMO TU (ŠPZ nie je povinná):</div>
             <div class="formgrid" style="margin-top:6px">
-              <div><label>Nová ŠPZ *</label><input id="jNewPlate" placeholder="např. ZA123BC"></div>
-              <div><label>Značka a model</label><input id="jNewMake" placeholder="např. Škoda Octavia"></div>
+              <div><label>Typ vozidla (Značka a model)</label><input id="jNewMake" list="vehicleTypesList" placeholder="napr. Škoda Octavia" oninput="onNewVehicleTypeInput()"></div>
+              <div><label>ŠPZ (nepovinné)</label><input id="jNewPlate" placeholder="napr. NO123BC"></div>
               <div class="span2"><label>Meno zákazníka</label><input id="jNewCustomer" placeholder="Ján Mrkvovička"></div>
+              <div class="span2 suggest-list" id="vehicleTypeMatches"></div>
             </div>
           </div>
 
@@ -1224,6 +1369,7 @@
         </div>
       `);
       
+      filterJobVehicles(j.vehicleId || '');
       updateTimeDropdowns(j.startTime || '08:00', j.endTime || '16:00');
       setTimeout(updateJobChecks, 100);
     }
@@ -1306,9 +1452,11 @@
 
       const vehicleId = $('jVehicle').value;
       const newPlate = $('jNewPlate')?.value.trim() || '';
+      const newMake = $('jNewMake')?.value.trim() || '';
+      const newCustomer = $('jNewCustomer')?.value.trim() || '';
 
-      if (!id && !vehicleId && !newPlate) {
-        alert('Musíte buď vybrať existujúce vozidlo zo zoznamu, alebo vyplniť novú ŠPZ!');
+      if (!id && !vehicleId && !newPlate && !newMake && !newCustomer) {
+        alert('Vyberte existujúce vozidlo alebo vyplňte aspoň typ vozidla, meno zákazníka alebo ŠPZ!');
         return;
       }
 
@@ -1318,8 +1466,8 @@
         mechanicId: mechId, 
         vehicleId: vehicleId, 
         newPlate: newPlate,
-        newMake: $('jNewMake')?.value || '',
-        newCustomer: $('jNewCustomer')?.value || '',
+        newMake: newMake,
+        newCustomer: newCustomer,
         status: $('jStatus').value, 
         startTime: startTime, 
         endTime: endTime, 
