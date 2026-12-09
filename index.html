@@ -127,7 +127,7 @@
         <input id="loginUser" autocomplete="username" required value="">
         <label>Heslo</label>
         <input id="loginPass" type="password" autocomplete="current-password" required>
-        <button class="btn" type="submit">Prihlásiť sa</button>
+        <button class="btn" id="loginBtn" type="submit">Prihlásiť sa</button>
         <div id="loginError" class="error"></div>
       </form>
     </div>
@@ -161,7 +161,6 @@
       <button class="tab" data-tab="password" onclick="showTab('password')">Zmena hesla</button>
     </div>
 
-    <!-- TAB: KALENDÁR DIELNE -->
     <div id="calendarTab">
       <div class="stats">
         <div class="panel stat"><div class="num" id="statJobs">0</div><div class="caption">Aktívne zákazky v tomto týždni</div></div>
@@ -183,7 +182,6 @@
       </div>
     </div>
 
-    <!-- TAB: INTERNÝ CHAT -->
     <div id="chatTab" class="panel section hidden">
       <div class="headrow">
         <h2>Zdieľaný interný chat / Nástenka</h2>
@@ -201,7 +199,6 @@
       <div id="chatMessagesList" class="chat-container"></div>
     </div>
 
-    <!-- TAB: ZOZNAM ZÁKAZIEK -->
     <div id="jobsListTab" class="panel section hidden admin-only">
       <div class="headrow">
         <h2>Kompletný zoznam všetkých zákaziek</h2>
@@ -214,7 +211,6 @@
       <div class="tablewrap" id="jobsListTable"></div>
     </div>
 
-    <!-- TAB: ZOZNAM PN -->
     <div id="leavesListTab" class="panel section hidden admin-only">
       <div class="headrow">
         <h2>Prehľad nahlásených PN a neprítomností</h2>
@@ -233,7 +229,6 @@
       <div class="tablewrap" id="leavesTable"></div>
     </div>
 
-    <!-- TAB: MOJE POZNÁMKY -->
     <div id="notesTab" class="panel section hidden admin-only">
       <div class="headrow">
         <h2>Moje poznámky a pripomenutia</h2>
@@ -245,7 +240,6 @@
       <div class="tablewrap" id="notesTable"></div>
     </div>
 
-    <!-- TAB: SKLAD PNEU -->
     <div id="tiresTab" class="panel section hidden">
       <div class="headrow">
         <h2>Sklad uskladnených pneumatík a kolies</h2>
@@ -257,7 +251,6 @@
       <div class="tablewrap" id="tiresTable"></div>
     </div>
 
-    <!-- TAB: VOZIDLÁ A ZÁKAZNÍCI -->
     <div id="vehiclesTab" class="panel section hidden">
       <div class="headrow">
         <h2>Zoznam vozidiel a zákazníkov</h2>
@@ -270,7 +263,6 @@
       <div class="tablewrap" id="vehicleTable"></div>
     </div>
 
-    <!-- TAB: MECHANICI -->
     <div id="mechanicsTab" class="panel section hidden">
       <div class="headrow">
         <h2>Používatelia dielne</h2>
@@ -279,7 +271,6 @@
       <div class="tablewrap" id="mechanicTable"></div>
     </div>
 
-    <!-- TAB: NASTAVENIA (Obedňajšia pauza) -->
     <div id="settingsTab" class="panel section hidden admin-only">
       <h2>Nastavenia dielne</h2>
       <div style="max-width:430px">
@@ -305,7 +296,6 @@
       </div>
     </div>
 
-    <!-- TAB: ZMENA HESLA -->
     <div id="passwordTab" class="panel section hidden">
       <h2>Zmena hesla</h2>
       <div style="max-width:430px">
@@ -318,7 +308,6 @@
     </div>
   </main>
 
-  <!-- MODAL -->
   <div id="modalBack" class="modalback hidden" onclick="if(event.target===this)closeModal()">
     <div class="panel modal">
       <div class="modalhead">
@@ -424,36 +413,54 @@
     }
 
     async function call(name, ...args) {
-      try {
-        const response = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({ fn: name, args: args })
-        });
-        const res = await response.json();
-        if (res.status === 'error') {
-          throw new Error(res.message);
-        }
-        return res.data;
-      } catch (e) {
-        throw new Error(e.message || 'Chyba pri komunikácii so serverom.');
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({ fn: name, args: args })
+      });
+      const res = await response.json();
+      if (res.status === 'error') {
+        throw new Error(res.message);
       }
+      return res.data;
+    }
+
+    function applyRoleUi(userObj) {
+      const isAdmin = userObj && userObj.role === 'admin';
+      document.querySelectorAll('.admin-only').forEach(el => {
+        el.classList.toggle('hidden', !isAdmin);
+      });
+      $('who').textContent = userObj.name + ' · ' + (isAdmin ? 'Admin' : 'Mechanik');
     }
 
     async function doLogin() {
       $('loginError').textContent = '';
+      const btn = $('loginBtn');
+      btn.disabled = true;
+      btn.textContent = 'Prihlasujem...';
       try {
         const r = await call('login', $('loginUser').value, $('loginPass').value);
         token = r.token;
         sessionStorage.setItem('as_token', token);
         me = r.user;
-        await loadData();
+
+        $('loginView').classList.add('hidden');
+        $('appView').classList.remove('hidden');
+        $('logoutBtn').classList.remove('hidden');
+        $('refreshBtn').classList.remove('hidden');
+        applyRoleUi(me);
+        showTab('calendar');
+
+        await loadData(true);
       } catch(e) {
         $('loginError').textContent = e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Prihlásiť sa';
       }
     }
 
     async function logout() {
-      try { await call('logout', token); } catch(e){}
+      const oldToken = token;
       token = '';
       sessionStorage.removeItem('as_token');
       me = null;
@@ -462,9 +469,17 @@
       $('logoutBtn').classList.add('hidden');
       $('refreshBtn').classList.add('hidden');
       $('who').textContent = '';
+      if (oldToken) {
+        try { await call('logout', oldToken); } catch(e){}
+      }
     }
 
-    async function loadData() {
+    async function loadData(keepCurrentTab = false) {
+      const btn = $('refreshBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Načítavam...';
+      }
       try {
         data = await call('getAppData', token);
         if(!data.tires) data.tires = [];
@@ -477,19 +492,14 @@
         $('loginView').classList.add('hidden');
         $('appView').classList.remove('hidden');
         $('logoutBtn').classList.remove('hidden');
-        $('refreshBtn').classList.remove('hidden');
-        $('who').textContent = me.name + ' · ' + (me.role === 'admin' ? 'Admin' : 'Mechanik');
+        if (btn) btn.classList.remove('hidden');
+        applyRoleUi(me);
 
         if($('setLunchStart')) $('setLunchStart').value = formatTimeOnly(data.settings.lunchStart) || '12:00';
         if($('setLunchEnd')) $('setLunchEnd').value = formatTimeOnly(data.settings.lunchEnd) || '12:30';
 
-        const isAdmin = me.role === 'admin';
-        document.querySelectorAll('.admin-only').forEach(el => {
-          el.classList.toggle('hidden', !isAdmin);
-        });
-
         updateVehicleTypesDatalist();
-        showTab(activeTab || 'calendar');
+        showTab(keepCurrentTab ? activeTab : 'calendar');
         renderAll();
       } catch(e) {
         $('loginError').textContent = e.message;
@@ -497,6 +507,11 @@
         sessionStorage.removeItem('as_token');
         $('loginView').classList.remove('hidden');
         $('appView').classList.add('hidden');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '🔄 Obnoviť dáta';
+        }
       }
     }
 
@@ -505,17 +520,19 @@
         lunchStart: $('setLunchStart').value,
         lunchEnd: $('setLunchEnd').value
       };
+      data.settings = settingsObj;
+      renderCalendar();
       try {
         await call('saveSettings', token, settingsObj);
         alert('Obedňajšia pauza bola úspešne uložená.');
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
     function renderAll() {
       renderCalendar();
       renderChat();
-      if (me.role === 'admin') {
+      if (me && me.role === 'admin') {
         renderJobsList();
         renderLeavesList();
         renderAdminNotes();
@@ -610,28 +627,42 @@
         alert('Napíšte text správy.');
         return;
       }
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const localTs = `${pad(now.getDate())}.${pad(now.getMonth()+1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const tempId = 'tmp_' + Date.now();
+      data.chatMessages.unshift({
+        id: tempId,
+        authorName: (me && me.name) || 'Používateľ',
+        timestamp: localTs,
+        message: text
+      });
+      $('chatInput').value = '';
+      renderChat();
       try {
         await call('sendChat', token, text);
-        $('chatInput').value = '';
-        await loadData();
+        await loadData(true);
       } catch(e) {
         alert(e.message);
+        await loadData(true);
       }
     }
 
     async function deleteChatMessage(id) {
       if (!confirm('Naozaj chcete zmazať túto správu?')) return;
+      data.chatMessages = data.chatMessages.filter(m => m.id !== id);
+      renderChat();
       try {
         await call('deleteChat', token, id);
-        await loadData();
+        await loadData(true);
       } catch(e) {
         alert(e.message);
+        await loadData(true);
       }
     }
 
-    // --- ZOZNAM ZÁKAZIEK ---
     function renderJobsList() {
-      if (me.role !== 'admin') return;
+      if (!me || me.role !== 'admin') return;
       const q = ($('jobSearch')?.value || '').toLowerCase();
       const list = data.jobs.filter(j => {
         const v = vehicle(j.vehicleId);
@@ -709,13 +740,12 @@
       if (ids.length === 0 || !confirm(`Naozaj chcete vymazať ${ids.length} označených zákaziek?`)) return;
       try {
         await call('batchDeleteJobs', token, ids);
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
-    // --- ZOZNAM PN ---
     function renderLeavesList() {
-      if (me.role !== 'admin') return;
+      if (!me || me.role !== 'admin') return;
       const list = data.leaves.sort((a,b) => (b.startDate||'').localeCompare(a.startDate||''));
 
       let calendarBoxHtml = '';
@@ -796,13 +826,12 @@
       if (ids.length === 0 || !confirm(`Naozaj chcete vymazať ${ids.length} označených záznamov o PN?`)) return;
       try {
         await call('batchDeleteLeaves', token, ids);
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
-    // --- MOJE POZNÁMKY ---
     function renderAdminNotes() {
-      if (me.role !== 'admin') return;
+      if (!me || me.role !== 'admin') return;
       let rows = data.adminNotes.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(n => `
         <tr>
           <td><input type="checkbox" class="note-chk" value="${n.id}" onchange="toggleBatchBtn('note')"></td>
@@ -839,7 +868,7 @@
       if (ids.length === 0 || !confirm(`Naozaj chcete vymazať ${ids.length} označených poznámok?`)) return;
       try {
         await call('batchDeleteNotes', token, ids);
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
@@ -880,7 +909,7 @@
       try {
         await call('saveAdminNote', token, noteData);
         closeModal();
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
@@ -889,7 +918,7 @@
       try {
         await call('deleteAdminNote', token, id);
         closeModal();
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
@@ -921,7 +950,7 @@
       try {
         await call('saveLeave', token, l);
         closeModal();
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
@@ -930,7 +959,7 @@
       try {
         await call('deleteLeave', token, id);
         closeModal();
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
@@ -979,7 +1008,7 @@
             cellContent += `
               <div class="leave-box">
                 🚨 ${esc(leave.reason || 'PN / Neprítomný')}
-                ${me.role === 'admin' ? `<button class="btn danger small" style="margin-top:6px;width:100%" onclick="removeLeave('${leave.id}')">Zrušiť PN</button>` : ''}
+                ${me && me.role === 'admin' ? `<button class="btn danger small" style="margin-top:6px;width:100%" onclick="removeLeave('${leave.id}')">Zrušiť PN</button>` : ''}
               </div>
             `;
           } else {
@@ -1023,7 +1052,7 @@
             </select>
           </div>
 
-          ${me.role === 'admin' ? `<button class="btn secondary small" style="margin-top:6px;width:100%" onclick="editJob('${j.id}')">Upraviť detail</button>` : ''}
+          ${me && me.role === 'admin' ? `<button class="btn secondary small" style="margin-top:6px;width:100%" onclick="editJob('${j.id}')">Upraviť detail</button>` : ''}
         </div>
       `;
     }
@@ -1130,7 +1159,7 @@
       try {
         await call('saveTire', token, tireData);
         closeModal();
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
@@ -1139,13 +1168,12 @@
       try {
         await call('deleteTire', token, id);
         closeModal();
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
-    // --- VOZIDLÁ A ZÁKAZNÍCI ---
     function renderVehicles() {
-      if (me.role !== 'admin') return;
+      if (!me || me.role !== 'admin') return;
       const q = ($('vehicleSearch')?.value || '').toLowerCase();
       const filtered = data.vehicles.filter(v => {
         const searchStr = ((v.plate||'') + ' ' + (v.make||'') + ' ' + (v.model||'') + ' ' + (v.customer||'') + ' ' + (v.phone||'') + ' ' + (v.note||'')).toLowerCase();
@@ -1189,7 +1217,7 @@
       if (ids.length === 0 || !confirm(`Naozaj chcete vymazať ${ids.length} označených vozidiel?`)) return;
       try {
         await call('batchDeleteVehicles', token, ids);
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
@@ -1224,15 +1252,15 @@
         alert('Vyplňte aspoň typ vozidla, meno zákazníka alebo ŠPZ.');
         return;
       }
-      try { await call('saveVehicle', token, v); closeModal(); await loadData(); } catch(e) { alert(e.message); }
+      try { await call('saveVehicle', token, v); closeModal(); await loadData(true); } catch(e) { alert(e.message); }
     }
     async function removeVehicle(id) {
       if(!confirm('Naozaj odstrániť vozidlo?')) return;
-      try { await call('deleteVehicle', token, id); closeModal(); await loadData(); } catch(e) { alert(e.message); }
+      try { await call('deleteVehicle', token, id); closeModal(); await loadData(true); } catch(e) { alert(e.message); }
     }
 
     function renderMechanics() {
-      if (me.role !== 'admin') return;
+      if (!me || me.role !== 'admin') return;
       let rows = data.mechanics.map(m => `
         <tr>
           <td><b>${esc(m.name)}</b></td>
@@ -1273,7 +1301,7 @@
           password: $('mPass').value 
         }); 
         closeModal(); 
-        await loadData(); 
+        await loadData(true); 
       } catch(e) { alert(e.message); }
     }
 
@@ -1281,11 +1309,10 @@
       if(!confirm('Naozaj chcete vymazať tohto používateľa?')) return;
       try {
         await call('deleteMechanic', token, id);
-        await loadData();
+        await loadData(true);
       } catch(e) { alert(e.message); }
     }
 
-    // --- PLÁNOVANIE ZÁKAZKY ---
     function filterJobVehicles(selectedId = '') {
       const q = ($('jVehicleSearch')?.value || '').toLowerCase();
       const sel = $('jVehicle');
@@ -1345,7 +1372,7 @@
     }
 
     function openJob(j={}) {
-      if (me.role !== 'admin') return;
+      if (!me || me.role !== 'admin') return;
       const today = dateKey(new Date());
       const mechOpts = data.mechanics.map(m => `<option value="${m.id}" ${j.mechanicId===m.id?'selected':''}>${esc(m.name)}</option>`).join('');
 
@@ -1499,7 +1526,7 @@
       try { 
         await call('saveJob', token, j); 
         closeModal(); 
-        await loadData(); 
+        await loadData(true); 
       } catch(e) { alert(e.message); }
     }
 
@@ -1508,15 +1535,28 @@
       try { 
         await call('deleteJob', token, id); 
         closeModal(); 
-        await loadData(); 
+        await loadData(true); 
       } catch(e) { alert(e.message); }
     }
 
     async function statusChange(id, status) {
+      const target = data.jobs.find(j => String(j.id) === String(id));
+      const prevStatus = target ? target.status : null;
+      if (target) {
+        target.status = status;
+        renderCalendar();
+        if (me && me.role === 'admin') renderJobsList();
+      }
       try {
         await call('updateJobStatus', token, id, status);
-        await loadData();
-      } catch(e) { alert(e.message); }
+      } catch(e) {
+        if (target && prevStatus !== null) {
+          target.status = prevStatus;
+          renderCalendar();
+          if (me && me.role === 'admin') renderJobsList();
+        }
+        alert(e.message);
+      }
     }
 
     async function changePassword() {
@@ -1538,7 +1578,7 @@
       $('modalBack').classList.add('hidden'); 
     }
 
-    if (token) { loadData(); }
+    if (token) { loadData(false); }
   </script>
 </body>
 </html>
