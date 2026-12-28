@@ -47,6 +47,9 @@
     .calgrid{min-width:1100px;display:grid;grid-template-columns:180px repeat(7,minmax(130px,1fr))}
     .calhead,.calname,.calcell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px}
     .calhead{background:#f8faff;font-weight:750;text-align:center;font-size:13px}
+    .calhead.holiday{background:#fff0f0;color:var(--red);border-bottom:2px solid var(--red)}
+    .holiday-badge{display:block;margin-top:4px;background:#ffe0e0;color:#991b1b;border-radius:5px;padding:2px 5px;font-size:10px;font-weight:750}
+    .holiday-box{border-radius:8px;padding:7px 8px;margin:0 0 8px;background:#fff0f0;border-left:4px solid var(--red);font-size:11px;color:#991b1b;font-weight:750}
     .calname{font-weight:750;background:#fbfcfe;display:flex;align-items:flex-start;gap:8px;font-size:14px}
     .dot{width:10px;height:10px;border-radius:50%;background:#4f78df;margin-top:4px;flex:none}
     .calcell{min-height:160px;background:#fff;vertical-align:top}
@@ -113,7 +116,7 @@
     <div class="brand">AUTO<span>SERVIS</span> <span style="color:#cbd6ec;font-weight:500">/ plánovač</span></div>
     <div class="top-actions">
       <span id="who"></span>
-      <button class="btn secondary small hidden" id="refreshBtn" onclick="loadData()">🔄 Obnoviť dáta</button>
+      <button class="btn secondary small hidden" id="refreshBtn" onclick="loadData(true)">🔄 Obnoviť dáta</button>
       <button id="logoutBtn" class="btn secondary small hidden" onclick="logout()">Odhlásiť</button>
     </div>
   </header>
@@ -153,6 +156,7 @@
       <button class="tab" data-tab="chat" onclick="showTab('chat')">💬 Interný chat</button>
       <button class="tab admin-only" data-tab="jobsList" onclick="showTab('jobsList')">Zoznam zákaziek</button>
       <button class="tab admin-only" data-tab="leavesList" onclick="showTab('leavesList')">Zoznam PN</button>
+      <button class="tab" data-tab="holidays" onclick="showTab('holidays')">🎉 Sviatky</button>
       <button class="tab admin-only" data-tab="notes" onclick="showTab('notes')">Moje poznámky</button>
       <button class="tab" data-tab="tires" onclick="showTab('tires')">Sklad pneu</button>
       <button class="tab admin-only" data-tab="vehicles" onclick="showTab('vehicles')">Vozidlá a zákazníci</button>
@@ -227,6 +231,16 @@
 
       <h3 style="font-size:16px;margin-bottom:12px">Kompletný tabuľkový zoznam</h3>
       <div class="tablewrap" id="leavesTable"></div>
+    </div>
+
+    <div id="holidaysTab" class="panel section hidden">
+      <div class="headrow">
+        <h2>Štátne sviatky a dni pracovného pokoja</h2>
+        <div class="toolbar admin-only">
+          <button class="btn" onclick="openHolidayModal()">+ Pridať sviatok</button>
+        </div>
+      </div>
+      <div class="tablewrap" id="holidaysTable"></div>
     </div>
 
     <div id="notesTab" class="panel section hidden admin-only">
@@ -323,7 +337,7 @@
     
     let token = sessionStorage.getItem('as_token') || '';
     let me = null;
-    let data = { users:[], mechanics:[], vehicles:[], jobs:[], tires:[], adminNotes:[], leaves:[], chatMessages:[], settings:{ lunchStart:'12:00', lunchEnd:'12:30' } };
+    let data = { users:[], mechanics:[], vehicles:[], jobs:[], tires:[], adminNotes:[], leaves:[], holidays:[], chatMessages:[], settings:{ lunchStart:'12:00', lunchEnd:'12:30' } };
     let weekStart = monday(new Date());
     let activeTab = 'calendar';
 
@@ -385,6 +399,10 @@
       if (cust) parts.push('Zákazník: ' + cust);
       if (plate) parts.push('ŠPZ: ' + plate);
       return parts.length ? parts.join(' · ') : 'Vozidlo bez údajov';
+    }
+
+    function getHoliday(ds) {
+      return (data.holidays || []).find(h => String(h.date) === String(ds)) || null;
     }
 
     function updateVehicleTypesDatalist() {
@@ -485,6 +503,7 @@
         if(!data.tires) data.tires = [];
         if(!data.adminNotes) data.adminNotes = [];
         if(!data.leaves) data.leaves = [];
+        if(!data.holidays) data.holidays = [];
         if(!data.chatMessages) data.chatMessages = [];
         if(!data.settings) data.settings = { lunchStart:'12:00', lunchEnd:'12:30' };
         me = data.user;
@@ -532,6 +551,7 @@
     function renderAll() {
       renderCalendar();
       renderChat();
+      renderHolidays();
       if (me && me.role === 'admin') {
         renderJobsList();
         renderLeavesList();
@@ -565,7 +585,7 @@
 
     function showTab(tab) {
       activeTab = tab;
-      ['calendar', 'chat', 'jobsList', 'leavesList', 'notes', 'tires', 'vehicles', 'mechanics', 'settings', 'password'].forEach(t => {
+      ['calendar', 'chat', 'jobsList', 'leavesList', 'holidays', 'notes', 'tires', 'vehicles', 'mechanics', 'settings', 'password'].forEach(t => {
         const el = $(t + 'Tab');
         if (el) {
           if ((t === 'jobsList' || t === 'leavesList' || t === 'notes' || t === 'settings') && me && me.role !== 'admin') {
@@ -589,6 +609,7 @@
         chat: 'Interný chat / Nástenka',
         jobsList: 'Zoznam zákaziek',
         leavesList: 'Zoznam PN a neprítomností',
+        holidays: 'Sviatky a dni pracovného pokoja',
         notes: 'Moje poznámky',
         tires: 'Sklad pneumatík',
         vehicles: 'Vozidlá a zákazníci',
@@ -596,6 +617,63 @@
         settings: 'Nastavenia dielne',
         password: 'Zmena hesla'
       })[tab] || '';
+    }
+
+    function renderHolidays() {
+      const list = (data.holidays || []).slice().sort((a,b) => (a.date||'').localeCompare(b.date||''));
+      const isAdmin = me && me.role === 'admin';
+      const rows = list.map(h => `
+        <tr>
+          <td><b>${esc(h.date)}</b></td>
+          <td>🎉 ${esc(h.name)}</td>
+          ${isAdmin ? `<td><button class="btn danger small" onclick="removeHoliday('${h.id}')">Zmazať</button></td>` : ''}
+        </tr>
+      `).join('');
+      $('holidaysTable').innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Dátum</th>
+              <th>Názov sviatku</th>
+              ${isAdmin ? '<th>Akcia</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows || '<tr><td colspan="3" style="text-align:center;padding:20px;color:var(--muted)">Žiadne sviatky v zozname.</td></tr>'}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function openHolidayModal() {
+      if (!me || me.role !== 'admin') return;
+      openModal('Pridať sviatok', `
+        <label>Dátum *</label>
+        <input id="hDate" type="date" value="${dateKey(new Date())}">
+        <label>Názov sviatku *</label>
+        <input id="hName" placeholder="napr. Firemné voľno / Štedrý deň">
+        <div class="modalactions">
+          <button class="btn" onclick="saveHolidayForm()">Uložiť sviatok</button>
+        </div>
+      `);
+    }
+
+    async function saveHolidayForm() {
+      const h = { date: $('hDate').value, name: $('hName').value.trim() };
+      if (!h.date || !h.name) { alert('Vyplňte dátum aj názov sviatku.'); return; }
+      try {
+        await call('saveHoliday', token, h);
+        closeModal();
+        await loadData(true);
+      } catch(e) { alert(e.message); }
+    }
+
+    async function removeHoliday(id) {
+      if (!confirm('Naozaj zmazať tento sviatok?')) return;
+      try {
+        await call('deleteHoliday', token, id);
+        await loadData(true);
+      } catch(e) { alert(e.message); }
     }
 
     function renderChat() {
@@ -677,11 +755,15 @@
         const carType = getVehicleTypeText(v) || 'Neuvedený typ';
         const custText = getVehicleCustomerText(v) || 'Neuvedený zákazník';
         const plateText = getVehiclePlateText(v);
+        const hol = getHoliday(j.date);
 
         return `
           <tr>
             <td><input type="checkbox" class="job-chk" value="${j.id}" onchange="toggleBatchBtn('job')"></td>
-            <td><b>${esc(j.date)}</b></td>
+            <td>
+              <b>${esc(j.date)}</b>
+              ${hol ? `<span class="holiday-badge">🎉 ${esc(hol.name)}</span>` : ''}
+            </td>
             <td>
               <div><b>🚗 ${esc(carType)}</b></div>
               <div>👤 ${esc(custText)}</div>
@@ -986,9 +1068,11 @@
       $('statMechanics').textContent = mechanics.length;
       $('statDone').textContent = jobs.filter(j => j.status === 'Dokončené').length;
 
-      let html = '<div class="calhead">Mechanik</div>' + days.map(d => 
-        `<div class="calhead">${['Ne','Po','Ut','St','Št','Pi','So'][d.getDay()]}<br>${fmt(d)}</div>`
-      ).join('');
+      let html = '<div class="calhead">Mechanik</div>' + days.map(d => {
+        const ds = dateKey(d);
+        const hol = getHoliday(ds);
+        return `<div class="calhead ${hol ? 'holiday' : ''}">${['Ne','Po','Ut','St','Št','Pi','So'][d.getDay()]}<br>${fmt(d)}${hol ? `<span class="holiday-badge">🎉 ${esc(hol.name)}</span>` : ''}</div>`;
+      }).join('');
 
       const lunchStart = formatTimeOnly(data.settings.lunchStart) || '12:00';
       const lunchEnd = formatTimeOnly(data.settings.lunchEnd) || '12:30';
@@ -997,12 +1081,16 @@
         html += `<div class="calname"><span class="dot"></span>${esc(m.name)}</div>`;
         days.forEach(d => {
           const ds = dateKey(d);
-          
+          const hol = getHoliday(ds);
           const leave = data.leaves.find(l => String(l.mechanicId) === String(m.id) && ds >= l.startDate && ds <= l.endDate);
           const list = jobs.filter(j => String(j.mechanicId) === String(m.id) && String(j.date) === String(ds));
           list.sort((a,b) => (a.startTime||'').localeCompare(b.startTime||''));
 
           let cellContent = '';
+
+          if (hol) {
+            cellContent += `<div class="holiday-box">🎉 Sviatok: ${esc(hol.name)}</div>`;
+          }
           
           if (leave) {
             cellContent += `
@@ -1381,6 +1469,10 @@
           <div><label>Dátum *</label><input id="jDate" type="date" value="${esc(j.date||today)}" onchange="updateJobChecks()"></div>
           <div><label>Mechanik *</label><select id="jMechanic" onchange="updateJobChecks()"><option value="">Vyber mechanika</option>${mechOpts}</select></div>
           
+          <div class="span2" id="holidayWarning" style="background:#fff0f0;color:#991b1b;padding:10px;border-radius:6px;border:1px solid #fca5a5;display:none;font-weight:700;margin-top:6px">
+            🎉 Pozor: Vybraný dátum je sviatok!
+          </div>
+
           <div class="span2" id="leaveWarning" style="background:#fff0f0;color:#c0393d;padding:10px;border-radius:6px;border:1px solid #f5c6cb;display:none;font-weight:600;margin-top:6px">
             ⚠️ Pozor: Tento mechanik má v daný deň nahlásenú PN / neprítomnosť!
           </div>
@@ -1466,6 +1558,17 @@
       const mechId = $('jMechanic')?.value;
       const dateVal = $('jDate')?.value;
       const warnBox = $('leaveWarning');
+      const holBox = $('holidayWarning');
+
+      if (holBox && dateVal) {
+        const hol = getHoliday(dateVal);
+        if (hol) {
+          holBox.textContent = `🎉 Pozor: ${dateVal} je sviatok (${hol.name})!`;
+          holBox.style.display = 'block';
+        } else {
+          holBox.style.display = 'none';
+        }
+      }
       
       if(warnBox && mechId && dateVal) {
         const onLeave = data.leaves.some(l => String(l.mechanicId) === String(mechId) && dateVal >= l.startDate && dateVal <= l.endDate);
@@ -1492,6 +1595,11 @@
       if (startTime >= endTime) {
         alert('Čas "Do" musí byť neskorší ako čas "Od"!');
         return;
+      }
+
+      const hol = getHoliday(dateVal);
+      if (hol) {
+        if (!confirm(`Upozornenie: ${dateVal} je sviatok (${hol.name}). Naozaj chcete naplánovať zákazku na sviatok?`)) return;
       }
 
       const onLeave = data.leaves.some(l => String(l.mechanicId) === String(mechId) && dateVal >= l.startDate && dateVal <= l.endDate);
